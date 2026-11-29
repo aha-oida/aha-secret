@@ -13,6 +13,10 @@ class Bin < Sequel::Model
   unrestrict_primary_key
 
   SEVEN_DAY_LIMIT_SECONDS = 7 * 24 * 60 * 60
+  # Anchor-free lowercase UUID required by Mustermann
+  # Use outside of Mustermann with anchor-free match:
+  # id.match?(/\A#{Bin::UUID_PATTERN}\z/)
+  UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/
 
   # Validation
   def validate

@@ -7,6 +7,8 @@ require 'sprockets-helpers'
 
 # write documentation
 class ApplicationController < Sinatra::Base
+  BIN_ROUTE_OPTS = { mustermann_opts: { capture: { id: Bin::UUID_PATTERN } } }.freeze
+
   set :sprockets, Sprockets::Environment.new(root)
   set :assets_prefix, '/assets'
   set :digest_assets, true
@@ -73,7 +75,7 @@ class ApplicationController < Sinatra::Base
     json({ id: bin.id, url: bin_retrieval_url(bin) })
   end
 
-  get '/bins/:id' do
+  get '/bins/:id', **BIN_ROUTE_OPTS do
     @bin = Bin[params[:id]]
     return status 404 unless @bin
 
@@ -85,7 +87,7 @@ class ApplicationController < Sinatra::Base
     erb :notfound
   end
 
-  patch '/bins/:id/reveal' do
+  patch '/bins/:id/reveal', **BIN_ROUTE_OPTS do
     bin = Bin[params[:id]]
     return status 422 unless bin
 

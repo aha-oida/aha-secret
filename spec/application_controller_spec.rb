@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'securerandom'
 require_relative 'spec_helper'
 include Helpers
 
@@ -85,18 +86,62 @@ describe ApplicationController do
   end
 
   it 'returns 404 if bin does not exist' do
-    get '/bins/123'
+    get "/bins/#{SecureRandom.uuid}"
     expect(last_response.status).to eq(404)
   end
 
   it 'shows a not found page' do
-    get 'bins/1234'
+    get "/bins/#{SecureRandom.uuid}"
     expect(last_response.body).to include('This entry was not found. Maybe the retention time has already expired')
   end
 
   it 'returns 422 if bin does not exist on reveal' do
-    patch '/bins/123/reveal'
+    patch "/bins/#{SecureRandom.uuid}/reveal"
     expect(last_response.status).to eq(422)
+  end
+
+  describe 'UUID route constraints' do
+    let(:non_v4_uuid) { '01936f2a-1b2c-7d3e-8f4a-5b6c7d8e9f01' }
+    let(:malformed_ids) do
+      [
+        '123',
+        '550e8400-e29b-41d4-a716-44665544000',
+        '550e8400-e29b-41d4-a716-44665544000g',
+        '550e8400-e29b-41d4-a716-446655440000-extra',
+        '550E8400-E29B-41D4-A716-446655440000'
+      ]
+    end
+
+    it 'accepts non-v4 lowercase UUIDs for show and reveal' do
+      Bin.create(id: non_v4_uuid, payload: 'Hello, v7!')
+
+      get "/bins/#{non_v4_uuid}"
+      expect(last_response.status).to eq(200)
+      expect(last_response.body).to include(non_v4_uuid)
+
+      patch "/bins/#{non_v4_uuid}/reveal"
+      expect(last_response.status).to eq(200)
+      expect(JSON.parse(last_response.body)).to include('payload' => 'Hello, v7!')
+    end
+
+    it 'returns 404 without querying Bin for malformed IDs on show' do
+      expect(Bin).not_to receive(:[])
+
+      malformed_ids.each do |invalid_id|
+        get "/bins/#{invalid_id}"
+        expect(last_response.status).to eq(404)
+        expect(last_response.body).to include('This entry was not found. Maybe the retention time has already expired')
+      end
+    end
+
+    it 'returns 404 without querying Bin for malformed IDs on reveal' do
+      expect(Bin).not_to receive(:[])
+
+      malformed_ids.each do |invalid_id|
+        patch "/bins/#{invalid_id}/reveal"
+        expect(last_response.status).to eq(404)
+      end
+    end
   end
 
   it 'cleans up expired bins' do
