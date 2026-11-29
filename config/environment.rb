@@ -27,6 +27,6 @@ check_pending_migrations! unless running_tests || running_rake
 # Load application code unless running db rake tasks (which may run before tables exist)
 unless running_db_task
   require_relative '../app/helpers/helpers'
-  require_relative '../app/controllers/application_controller'
   require_relative '../app/models/bin'
+  require_relative '../app/controllers/application_controller'
 end
