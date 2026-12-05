@@ -125,44 +125,32 @@ aha-secret:
 Inside a container, `localhost` and `127.0.0.1` refer to that container, not
 the Docker host or another container.
 
-## PostgreSQL with Docker
+## PostgreSQL with Docker Compose
 
-The published default image contains the SQLite bundle and does not install
-`pg`. Use a custom image when connecting a container to PostgreSQL.
-
-For an existing PostgreSQL server, set both the alternate bundle and the
-connection URL:
-
-```Dockerfile
-FROM ghcr.io/aha-oida/aha-secret:latest
-
-ENV BUNDLE_GEMFILE=Gemfile.postgresql
-
-USER root
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends libpq-dev \
-    && bundle install \
-    && apt-get purge -y --auto-remove libpq-dev \
-    && rm -rf /var/lib/apt/lists/*
-```
-
-Build it and pass the connection URL at runtime:
+From a checkout of aha-secret, use the PostgreSQL Compose override to build an
+application image with `Gemfile.postgresql` and run PostgreSQL in a separate
+container. First, create the `.env` file described in the
+[Docker Compose instructions]({{ 'data/installation/docker-compose' | relative_url }})
+and add a strong, unique password:
 
 ```bash
-docker build -t aha-secret-postgresql .
-docker run --rm \
-  -e RACK_ENV=production \
-  -e DATABASE_URL='postgres://aha_secret:password@db.example.com:5432/aha_secret?sslmode=require' \
-  aha-secret-postgresql
+POSTGRES_PASSWORD=change-me
 ```
 
-For Docker Compose, use the PostgreSQL service name instead of `localhost`:
+Do not set `DATABASE_URL` in `.env`, because it takes precedence over the
+PostgreSQL connection settings in the override.
+
+Build and start the services:
 
 ```bash
-DATABASE_URL=postgres://aha_secret:password@postgres:5432/aha_secret
+docker compose -f docker-compose.yml -f docker-compose.postgresql.yml up --build -d
 ```
 
-No PostgreSQL container is required when the database already runs elsewhere.
+Compose waits for PostgreSQL to be ready; aha-secret runs its migrations on
+startup. The `postgres_data` volume persists the database. Keep this volume
+when stopping or upgrading the services, and back it up regularly. Changing
+`POSTGRES_PASSWORD` later does not change the password in an existing database;
+update the database user password as well.
 
 ## Development and tests
 
