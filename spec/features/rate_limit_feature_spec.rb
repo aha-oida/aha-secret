@@ -1,18 +1,28 @@
 # frozen_string_literal: true
 
 require 'spec_helper'
+require 'timecop'
 
 if ENV['CI']
-  feature 'Rate Limiting', type: :feature, js: true do
+  describe 'Rate Limiting' do
+    def app
+      @app
+    end
+
     before(:all) do
       @previous_rate_limit = ENV['AHA_SECRET_RATE_LIMIT']
       @previous_rate_limit_period = ENV['AHA_SECRET_RATE_LIMIT_PERIOD']
-      @previous_app = Capybara.app
+      @previous_cache_store = Rack::Attack.cache.store
+      @previous_throttles = Rack::Attack.throttles.dup
+      @previous_attack_enabled = Rack::Attack.enabled
 
       ENV['AHA_SECRET_RATE_LIMIT'] = '3'
       ENV['AHA_SECRET_RATE_LIMIT_PERIOD'] = '60'
       AppConfig.reload!
-      Capybara.app = build_capybara_app
+      @app = build_capybara_app
+      Rack::Attack.cache.store = Dalli::Client.new(
+        AppConfig.memcache_url, namespace: "rate_limit_spec_#{SecureRandom.hex(8)}", serializer: JSON
+      )
       Rack::Attack.enabled = true
     end
 
@@ -30,45 +40,39 @@ if ENV['CI']
       end
 
       AppConfig.reload!
-      Capybara.app = @previous_app
-      Rack::Attack.enabled = false
+      Rack::Attack.cache.store = @previous_cache_store
+      Rack::Attack.throttles.replace(@previous_throttles)
+      Rack::Attack.enabled = @previous_attack_enabled
     end
 
-    before(:each) do
-      require 'dalli'
-      Dalli::Client.new(AppConfig.memcache_url || 'localhost:11211', namespace: 'app_v1').flush
-      # Set REMOTE_ADDR for all requests in this scenario (works for all requests, including assets)
-      if page.driver.respond_to?(:browser)
-        # cuprite: set extra HTTP headers for all requests
-        page.driver.add_headers('REMOTE_ADDR' => '1.2.3.4')
+    around(:each) do |example|
+      Timecop.freeze(Time.now) do
+        example.run
       end
     end
 
-    scenario 'block after 3 requests from the same IP' do
-      # The browser loads assets on each visit, so the actual number of requests per visit is higher.
-      # To ensure the test is robust, we allow only 1 visit and expect the 2nd to be blocked.
-      visit '/'
-      expect(page.status_code).not_to eq(429)
-      visit '/'
-      expect(page.status_code).to eq(429)
-      expect(page).to have_content(/Rate limit exceeded|429|Retry later/)
+    it 'blocks after 3 requests from the same IP' do
+      3.times do
+        get '/', {}, 'REMOTE_ADDR' => '1.2.3.4'
+        expect(last_response.status).to eq(200)
+      end
+      get '/', {}, 'REMOTE_ADDR' => '1.2.3.4'
+      expect(last_response.status).to eq(429)
+      expect(last_response.body).to match(/Rate limit exceeded|429|Retry later/)
+
+      get '/', {}, 'REMOTE_ADDR' => '1.2.3.5'
+      expect(last_response.status).to eq(200)
     end
 
-    scenario 'rate limit resets after period expiration' do
-      require 'timecop'
-      visit '/'
-      expect(page.status_code).to eq(200)
-      visit '/'
-      expect(page.status_code).to eq(429)
+    it 'resets after period expiration' do
+      3.times { get '/', {}, 'REMOTE_ADDR' => '1.2.3.6' }
+      get '/', {}, 'REMOTE_ADDR' => '1.2.3.6'
+      expect(last_response.status).to eq(429)
 
-      # Travel forward in time to after the rate limit period
-      Timecop.travel(Time.now + 61)
-      visit '/'
-      expect(page.status_code).to eq(200)
-      Timecop.return
+      Timecop.travel(Time.now + 61) do
+        get '/', {}, 'REMOTE_ADDR' => '1.2.3.6'
+        expect(last_response.status).to eq(200)
+      end
     end
-
-    # TODO - after PR #261 is merged
-    # scenario 'custom rate limit can be set with ENV variable' do
   end
 end
