@@ -35,7 +35,7 @@ Even if [aha-secret](https://github.com/aha-oida/aha-secret/) can be installed [
 
 SQLite is the default database. PostgreSQL is available through an optional
 bundle; see the [database
-documentation](https://aha-oida.github.io/aha-secret/data/installation/database/)
+documentation](docs/data/installation/database.md)
 for existing-server and container setup.
 
 # Documentation
