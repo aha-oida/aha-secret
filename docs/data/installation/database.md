@@ -152,6 +152,13 @@ when stopping or upgrading the services, and back it up regularly. Changing
 `POSTGRES_PASSWORD` later does not change the password in an existing database;
 update the database user password as well.
 
+{: .warning }
+> `docker-compose.yml` (SQLite) and `docker-compose.postgresql.yml` (PostgreSQL)
+> are alternatives; use only one of them. They store data in different volumes
+> (`ahadb` and `postgres_data`), so switching from one to the other starts with
+> an empty database. Existing secrets are not migrated. Keep the old volume
+> until you are sure you no longer need it.
+
 ## Development and tests
 
 To develop or run the test suite with PostgreSQL, use separate databases:
