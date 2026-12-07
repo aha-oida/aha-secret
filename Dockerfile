@@ -8,10 +8,10 @@ RUN apt-get install -y sqlite3
 RUN apt-get clean
 
 ARG RACK_ENV=production
-ARG BUNDLE_GEMFILE=Gemfile
+ARG BUNDLE_WITH=""
 
 ENV RACK_ENV=$RACK_ENV
-ENV BUNDLE_GEMFILE=$BUNDLE_GEMFILE
+ENV BUNDLE_WITH=$BUNDLE_WITH
 
 RUN bundle config --global frozen 1
 RUN bundle config set --local without 'development test'

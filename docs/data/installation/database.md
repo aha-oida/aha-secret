@@ -31,13 +31,13 @@ docker run --rm -v ahadb:/usr/src/app/db/database aha-secret
 
 ## PostgreSQL
 
-PostgreSQL is optional. The `pg` gem is therefore not part of the default
-bundle, so SQLite-only installations do not install it.
+PostgreSQL is optional. Its `pg` gem is in an optional Bundler group, so
+SQLite-only installations do not install it.
 
-Use the separate PostgreSQL bundle:
+Enable the PostgreSQL group when installing and running the application:
 
 ```bash
-export BUNDLE_GEMFILE=Gemfile.postgresql
+export BUNDLE_WITH=postgresql
 bundle install
 ```
 
@@ -88,7 +88,7 @@ Use the TLS options required by the PostgreSQL provider.
 Apply the migrations and start aha-secret from the same shell:
 
 ```bash
-export BUNDLE_GEMFILE=Gemfile.postgresql
+export BUNDLE_WITH=postgresql
 bundle exec rake db:migrate
 bundle exec rackup
 ```
@@ -127,9 +127,9 @@ the Docker host or another container.
 
 ## PostgreSQL with Docker Compose
 
-From a checkout of aha-secret, use the PostgreSQL Compose override to build an
-application image with `Gemfile.postgresql` and run PostgreSQL in a separate
-container. First, create the `.env` file described in the
+From a checkout of aha-secret, use the PostgreSQL Compose file to build an
+application image with the PostgreSQL dependency group and run PostgreSQL in a
+separate container. First, create the `.env` file described in the
 [Docker Compose instructions]({{ 'data/installation/docker-compose' | relative_url }})
 and add a strong, unique password:
 
@@ -138,12 +138,12 @@ POSTGRES_PASSWORD=change-me
 ```
 
 Do not set `DATABASE_URL` in `.env`, because it takes precedence over the
-PostgreSQL connection settings in the override.
+PostgreSQL connection settings in the Compose file.
 
 Build and start the services:
 
 ```bash
-docker compose -f docker-compose.yml -f docker-compose.postgresql.yml up --build -d
+docker compose -f docker-compose.postgresql.yml up --build -d
 ```
 
 Compose waits for PostgreSQL to be ready; aha-secret runs its migrations on
@@ -160,11 +160,11 @@ To develop or run the test suite with PostgreSQL, use separate databases:
 createdb aha_secret_development
 createdb aha_secret_test
 
-BUNDLE_GEMFILE=Gemfile.postgresql \
+BUNDLE_WITH=postgresql \
 DATABASE_URL=postgres:///aha_secret_development \
 bundle exec rake db:migrate
 
-BUNDLE_GEMFILE=Gemfile.postgresql \
+BUNDLE_WITH=postgresql \
 DATABASE_URL=postgres:///aha_secret_test \
 bundle exec rspec
 ```
