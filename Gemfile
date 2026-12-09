@@ -18,6 +18,10 @@ github 'sinatra/sinatra' do
 end
 gem 'sqlite3', '~> 2.10'
 
+group :postgresql, optional: true do
+  gem 'pg'
+end
+
 group :development do
   gem 'brakeman', '~> 8.1.1'
   gem 'debug', '>= 1.0.0'

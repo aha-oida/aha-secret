@@ -9,6 +9,10 @@ layout: default
 
 The easiest way is to start this application using [docker-compose]. It will not only start [aha-secret] but also a memcache-service to the request-attempts for [Rack::Attack](https://github.com/rack/rack-attack). The docker-compose-file uses the github-docker-repository to download the [aha-secret] [docker-image]. In order to run aha-secret follow these instructions:
 
+The included Compose file uses the default SQLite database. To connect to an
+existing PostgreSQL server, or to add a PostgreSQL service to Compose, see the
+[database documentation]({{ 'data/installation/database' | relative_url }}).
+
 First download docker-compose:
 
 ```bash
@@ -22,12 +26,15 @@ RACK_ENV=production
 AHA_SECRET_BASE_URL=http://localhost
 AHA_SECRET_PERMITTED_ORIGINS=http://localhost
 AHA_SECRET_MEMCACHE_URL=memcached:11211
-AHA_SECRET_SESSION_SECRET=your-secure-random-session-secret-here
+AHA_SECRET_SESSION_SECRET=replace-with-a-random-secret-at-least-64-bytes-long-before-use
 AHA_SECRET_RATE_LIMIT=65
 AHA_SECRET_RATE_LIMIT_PERIOD=60
 AHA_SECRET_DEFAULT_LOCALE=en
 AHA_SECRET_MAX_MSG_LENGTH=20000
 ```
+
+Generate a session secret with `openssl rand -hex 64` and replace the
+placeholder value.
 
 Finally start the containers:
 

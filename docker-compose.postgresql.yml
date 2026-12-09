@@ -1,0 +1,45 @@
+services:
+  ahasecret:
+    image: aha-secret-postgresql
+    build:
+      context: .
+      args:
+        BUNDLE_WITH: postgresql
+    # volumes:
+    #   - ./config.yml:/usr/src/app/config/config.yml
+    #   - ./custom.css:/usr/src/app/public/stylesheets/custom.css
+    ports:
+      - "127.0.0.1:${HOST_PORT:-9292}:9292"
+    env_file: .env
+    environment:
+      RACK_ENV: production
+      DATABASE_ADAPTER: postgresql
+      DATABASE_NAME: aha_secret
+      DATABASE_USERNAME: aha_secret
+      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      DATABASE_HOST: postgres
+    depends_on:
+      memcached:
+        condition: service_started
+      postgres:
+        condition: service_healthy
+
+  memcached:
+    image: "memcached:latest"
+
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: aha_secret
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: aha_secret
+    volumes:
+      - postgres_data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aha_secret -d aha_secret"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  postgres_data:
