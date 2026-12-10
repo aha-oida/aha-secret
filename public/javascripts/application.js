@@ -41,6 +41,7 @@ async function revealpw() {
   else {
     msg = await fetchEncrypted();
   }
+  if (msg === null) return;
   try {
     const decrypted = await decryptWithPW(pw, msg);
     showMessageContent();
@@ -52,6 +53,7 @@ async function revealpw() {
 
 async function reveal() {
   const msg = await fetchEncrypted();
+  if (msg === null) return;
   showMessageContent();
   return msg;
 }

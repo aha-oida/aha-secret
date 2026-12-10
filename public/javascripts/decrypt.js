@@ -86,8 +86,18 @@ async function fetchEncrypted() {
        'X-CSRF-Token': authenticityToken,
     },
   }).then((response) => {
+    if (response.status === 403) {
+      return response.json().then((error) => {
+        setAlert(error.msg, false);
+        return null;
+      }).catch(() => {
+        setAlert("decryptionError");
+        return null;
+      });
+    }
     return response.json()
   }).then((res) => {
+    if (res === null) return null;
     return decryptEvent(res.payload);
   }).catch((error) => {
     console.log(error)

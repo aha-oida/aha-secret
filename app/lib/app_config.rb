@@ -50,6 +50,8 @@ class AppConfig
     random_secret_capitals
     display_version
     random_secret_lowers
+    allowlist
+    blocklist
   ].freeze
 
   # ConfigStruct includes REQUIRED_KEYS + OPTIONAL_KEYS
@@ -65,6 +67,7 @@ class AppConfig
   def self.load!(env = ENV['RACK_ENV'] || 'development')
     raw = load_config_file
     config_hash = build_config_hash(raw, env)
+    %w[allowlist blocklist].each { |key| config_hash[key] = [] unless config_hash.key?(key) }
     validate_config!(config_hash)
     @config = ConfigStruct.from_hash(config_hash)
     @config.freeze

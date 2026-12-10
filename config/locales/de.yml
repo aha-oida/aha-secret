@@ -19,6 +19,7 @@ de:
   copy_clipboard: Kopiere in die Zwischenablage
   create: Erstelle Nachricht
   create_another: Erstelle ein weiteres Geheimnis
+  create_disabled: Das Erstellen von Geheimnissen ist für deine IP-Adresse deaktiviert.
   day: Tag
   days: Tagen
   decrypted_header: Deine entschlüsselte Nachricht
@@ -53,6 +54,7 @@ de:
   random_quality: Qualität
   random_secret: Zufällig generieren
   random_settings: Anpassen
+  read_disabled: Das Lesen von Geheimnissen ist für deine IP-Adresse deaktiviert.
   reveal_info: Klicke diesen Button, um das Geheimnis zu lüften
   reveal_label: Anzeigen
   secret_destroy: Beachte, dass dieses Geheimnis automatisch zerstört wird, nachdem es zum ersten Mal angezeigt wurde
