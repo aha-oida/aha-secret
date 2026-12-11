@@ -169,16 +169,6 @@ Configure `allowlist` and `blocklist` in `config/config.yml` using arrays of
 entries. Each entry has an `ip` address or CIDR range (IPv4 or IPv6) and an
 optional `type`: `create`, `read`, or `both` (the default).
 
-For example, to allow anyone to read secrets but only an internal network to
-create them:
-
-```yaml
-allowlist:
-  - ip: 192.168.0.0/24
-    type: create
-blocklist: []
-```
-
 For each operation with at least one allowlist entry, only matching IPs may use
 that operation. If there are no allowlist entries for an operation, it is open
 to all IPs unless blocked. Blocklist matches always win, including over
@@ -188,11 +178,81 @@ Access restrictions return HTTP 403 and work independently of memcache and
 rate limiting. Empty lists preserve unrestricted access. Invalid entries or
 malformed JSON prevent startup.
 
-Environment variables override the corresponding entire YAML list and use JSON:
+#### Examples
+
+**1. Internal-only creation, public reading (`config/config.yml`)**
+
+Anyone can read secrets, but only the office/VPN subnet or a specific IP can
+create new ones:
+
+```yaml
+production:
+  <<: *common_settings
+  allowlist:
+    - ip: 192.168.0.0/24
+      type: create
+    - ip: 10.10.0.5
+      type: create
+  blocklist: []
+```
+
+**2. Private instance (restrict both create and read, IPv4 + IPv6)**
+
+Omitting `type` defaults to `both`:
+
+```yaml
+production:
+  <<: *common_settings
+  allowlist:
+    - ip: 10.0.0.0/8
+    - ip: 2001:db8::/32
+      type: both
+  blocklist: []
+```
+
+**3. Allow a subnet, but block specific IPs (`blocklist` wins over `allowlist`)**
+
+```yaml
+production:
+  <<: *common_settings
+  allowlist:
+    - ip: 192.168.0.0/24
+      type: create
+  blocklist:
+    - ip: 192.168.0.42
+      type: create
+    - ip: 203.0.113.10 # blocks both create and read
+```
+
+**4. Public instance with specific IPs/ranges blocked**
+
+```yaml
+production:
+  <<: *common_settings
+  allowlist: []
+  blocklist:
+    - ip: 198.51.100.0/24
+      type: create
+    - ip: 2001:db8:bad::/48
+      type: read
+```
+
+**5. Environment variables (`.env` / `docker-compose.yml`)**
+
+Environment variables override the corresponding entire YAML list and use a JSON
+array:
 
 ```sh
-AHA_SECRET_ALLOWLIST='[{"ip":"192.168.0.0/24","type":"create"}]'
-AHA_SECRET_BLOCKLIST='[{"ip":"2001:db8::/32","type":"read"}]'
+AHA_SECRET_ALLOWLIST='[{"ip":"192.168.0.0/24","type":"create"},{"ip":"2001:db8::/32","type":"create"}]'
+AHA_SECRET_BLOCKLIST='[{"ip":"192.168.0.42"}]'
+```
+
+In `docker-compose.yml`:
+
+```yaml
+environment:
+  AHA_SECRET_ALLOWLIST: '[{"ip":"192.168.0.0/24","type":"create"}]'
+  AHA_SECRET_BLOCKLIST: '[{"ip":"192.168.0.42","type":"both"}]'
 ```
 
 Restart the application after changing these settings. The policy uses Rack's
