@@ -46,6 +46,7 @@ These variables enable specific features or customizations:
 - `display_version` — Show version in footer
 - `random_secret_*` — Random secret generation options
 - `custom.*` — UI customization options
+- `allowlist`, `blocklist` — IP-based access restrictions for creating and reading secrets
 
 **Impact if missing:** Features are disabled or use defaults.
 
@@ -58,7 +59,7 @@ The following environment variables can be set to configure the application:
 | AHA_SECRET_BASE_URL | Set base-url of Website.  | / |
 | AHA_SECRET_PERMITTED_ORIGINS | CORS/CSRF allowed origins | *(none)* |
 | AHA_SECRET_SESSION_SECRET | Set custom session-secret | random |
-| AHA_SECRET_MEMCACHE_URL | Set a memcache-server and enable rack-attack | empty (disable rack-attack) |
+| AHA_SECRET_MEMCACHE_URL | Set a memcache server and enable rate limiting | empty (disable rate limiting) |
 | AHA_SECRET_APP_LOCALE | Set the locale for the application | *(none)* |
 
 ## Complete Environment Variables Reference
@@ -68,7 +69,7 @@ The following environment variables can be used to configure **aha-secret**. Mos
 | Variable | Description | Default | Config.yml Key | Notes |
 |----------|-------------|---------|----------------|-------|
 | `AHA_SECRET_BASE_URL` | Set base-url of Website. | / | `base_url` | [REQUIRED] [RECOMMENDED] |
-| `AHA_SECRET_MEMCACHE_URL` | Memcache server URL for rate limiting and caching | *(none)* | `memcache_url` | [REQUIRED] [RECOMMENDED] Enables Rack::Attack. Example: `localhost:11211` |
+| `AHA_SECRET_MEMCACHE_URL` | Memcache server URL for rate limiting and caching | *(none)* | `memcache_url` | [RECOMMENDED] Enables rate limiting. Example: `localhost:11211` |
 | `AHA_SECRET_SESSION_SECRET` | Secret for session encryption | Random | `session_secret` | [REQUIRED] [RECOMMENDED] Must be long, random string for production |
 | `AHA_SECRET_CLEANUP_SCHEDULE` | Cron/interval for background cleanup | `10m` | `cleanup_schedule` | [REQUIRED] [RECOMMENDED] Example: `1h`, `5m` |
 | `AHA_SECRET_RATE_LIMIT` | Requests per period per IP | `65` | `rate_limit` | [REQUIRED] [RECOMMENDED] Tune based on traffic. Used by Rack::Attack |
@@ -78,6 +79,8 @@ The following environment variables can be used to configure **aha-secret**. Mos
 | `AHA_SECRET_DISPLAY_VERSION` | Display version in footer | `false` | `display_version` | [OPTIONAL] Set to `true` to show version |
 | `AHA_SECRET_PERMITTED_ORIGINS` | CORS/CSRF allowed origins | *(none)* | `permitted_origins` | [REQUIRED FOR PRODUCTION] See [Permitted Origins documentation](#permitted-origins) |
 | `AHA_SECRET_APP_LOCALE` | Force app locale | *(none)* | *(none)* | [OPTIONAL] Overrides default_locale when set |
+| `AHA_SECRET_ALLOWLIST` | IP allowlist as a JSON array | `[]` | `allowlist` | [OPTIONAL] See [IP access lists](#ip-access-lists) |
+| `AHA_SECRET_BLOCKLIST` | IP blocklist as a JSON array | `[]` | `blocklist` | [OPTIONAL] See [IP access lists](#ip-access-lists) |
 | `RACK_ENV` | Rack environment | `development` | *(none)* | [RECOMMENDED] Use `production` for deployment, `test` for tests |
 | `DATABASE_URL` | Complete database connection URL | SQLite database for the environment | `config/database.yml` | [OPTIONAL] Takes precedence over `config/database.yml`; recommended for PostgreSQL. See [Database]({{ 'data/installation/database' | relative_url }}) |
 | `DATABASE_ADAPTER` | Production database adapter | `sqlite3` | `config/database.yml` | [OPTIONAL] Use `postgresql` with the optional PostgreSQL bundle |
@@ -159,6 +162,106 @@ test:
 For production, serve the application over HTTPS (SSL/TLS). The browser WebCrypto API requires a secure context and is only available on non-HTTPS origins for `localhost`.
 
 Without HTTPS in production, client-side encryption/decryption flows will not work reliably.
+
+### IP Access Lists
+
+Configure `allowlist` and `blocklist` in `config/config.yml` using arrays of
+entries. Each entry has an `ip` address or CIDR range (IPv4 or IPv6) and an
+optional `type`: `create`, `read`, or `both` (the default).
+
+For each operation with at least one allowlist entry, only matching IPs may use
+that operation. If there are no allowlist entries for an operation, it is open
+to all IPs unless blocked. Blocklist matches always win, including over
+allowlist matches. `create` covers `GET`/`HEAD` and `POST` on `/`; `read`
+covers `GET`/`HEAD` on `/bins/:id` and `PATCH` on `/bins/:id/reveal`.
+Access restrictions return HTTP 403 and work independently of memcache and
+rate limiting. Empty lists preserve unrestricted access. Invalid entries or
+malformed JSON prevent startup.
+
+#### Examples
+
+**1. Internal-only creation, public reading (`config/config.yml`)**
+
+Anyone can read secrets, but only the office/VPN subnet or a specific IP can
+create new ones:
+
+```yaml
+production:
+  <<: *common_settings
+  allowlist:
+    - ip: 192.168.0.0/24
+      type: create
+    - ip: 10.10.0.5
+      type: create
+  blocklist: []
+```
+
+**2. Private instance (restrict both create and read, IPv4 + IPv6)**
+
+Omitting `type` defaults to `both`:
+
+```yaml
+production:
+  <<: *common_settings
+  allowlist:
+    - ip: 10.0.0.0/8
+    - ip: 2001:db8::/32
+      type: both
+  blocklist: []
+```
+
+**3. Allow a subnet, but block specific IPs (`blocklist` wins over `allowlist`)**
+
+```yaml
+production:
+  <<: *common_settings
+  allowlist:
+    - ip: 192.168.0.0/24
+      type: create
+  blocklist:
+    - ip: 192.168.0.42
+      type: create
+    - ip: 203.0.113.10 # blocks both create and read
+```
+
+**4. Public instance with specific IPs/ranges blocked**
+
+```yaml
+production:
+  <<: *common_settings
+  allowlist: []
+  blocklist:
+    - ip: 198.51.100.0/24
+      type: create
+    - ip: 2001:db8:bad::/48
+      type: read
+```
+
+**5. Environment variables (`.env` / `docker-compose.yml`)**
+
+Environment variables override the corresponding entire YAML list and use a JSON
+array:
+
+```sh
+AHA_SECRET_ALLOWLIST='[{"ip":"192.168.0.0/24","type":"create"},{"ip":"2001:db8::/32","type":"create"}]'
+AHA_SECRET_BLOCKLIST='[{"ip":"192.168.0.42"}]'
+```
+
+In `docker-compose.yml`:
+
+```yaml
+environment:
+  AHA_SECRET_ALLOWLIST: '[{"ip":"192.168.0.0/24","type":"create"}]'
+  AHA_SECRET_BLOCKLIST: '[{"ip":"192.168.0.42","type":"both"}]'
+```
+
+Restart the application after changing these settings. The policy uses Rack's
+client IP resolution, which trusts forwarding headers from loopback and private
+proxy addresses by default. Behind a reverse proxy, ensure it overwrites
+client-supplied forwarding headers and that untrusted clients cannot reach the
+application directly or through another trusted network. Verify the IP seen by
+the application before relying on these lists; shared NAT addresses cannot
+distinguish individual users.
 
 #### Permitted Origins
 
@@ -247,6 +350,7 @@ server {
 	location / {
         # USE THE FOLLOWING HEADERS TO PROVIDE THE
         # REAL IP SO THAT RATELIMIT WORKS PROPERLY
+        proxy_set_header  Forwarded "";
         proxy_set_header  X-Real-IP $remote_addr;
         proxy_set_header  X-Forwarded-Proto https;
         proxy_set_header  X-Forwarded-For $remote_addr;

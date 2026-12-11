@@ -19,6 +19,7 @@ en:
   copy_clipboard: Copy to clipboard
   create: Create Secret
   create_another: Create another secret
+  create_disabled: Creating a secret is disabled for your IP address.
   day: day
   days: days
   decrypted_header: Your decrypted message
@@ -53,6 +54,7 @@ en:
   random_quality: Quality
   random_secret: Generate Random
   random_settings: Customize
+  read_disabled: Reading secrets is disabled for your IP address.
   reveal_info: Click this button to reveal the secret
   reveal_label: Reveal
   secret_destroy: Keep in mind that this secret is automatically destroyed after it is revealed for the first time
