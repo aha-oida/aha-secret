@@ -8,6 +8,9 @@ default: &common_settings
   max_msg_length: 20000
   session_secret:
   memcache_url: ""
+  allowlist: []
+  blocklist: []
+  trusted_proxies: []
   permitted_origins: ""
   random_secret_default_length: 16
   random_secret_min_length: 5

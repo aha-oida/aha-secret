@@ -99,4 +99,20 @@ class ApplicationController < Sinatra::Base
     include Sprockets::Helpers
     include Helpers
   end
+
+  def self.render_forbidden(req, operation)
+    new!.render_forbidden(req, operation)
+  end
+
+  def render_forbidden(req, operation)
+    I18n.locale = AppConfig.app_locale || AppConfig.default_locale || I18n.default_locale
+    message = t(:"#{operation}_disabled")
+
+    if %w[GET HEAD].include?(req.request_method)
+      html = erb(:forbidden, locals: { message: message })
+      [403, { 'content-type' => 'text/html; charset=utf-8' }, req.request_method == 'HEAD' ? [] : [html]]
+    else
+      [403, { 'content-type' => 'application/json; charset=utf-8' }, [JSON.generate(msg: message)]]
+    end
+  end
 end
