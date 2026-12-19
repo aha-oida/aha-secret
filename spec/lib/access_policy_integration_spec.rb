@@ -5,6 +5,7 @@ require 'spec_helper'
 RSpec.describe 'IP access lists' do
   around do |example|
     original_env = ENV.to_hash
+    original_locale = I18n.locale
     original_configuration = Rack::Attack.configuration
     original_cache = Rack::Attack.instance_variable_get(:@cache)
     original_enabled = Rack::Attack.enabled
@@ -20,6 +21,7 @@ RSpec.describe 'IP access lists' do
   ensure
     ENV.replace(original_env)
     AppConfig.reload!('test')
+    I18n.locale = original_locale
     Rack::Attack.instance_variable_set(:@configuration, original_configuration)
     Rack::Attack.instance_variable_set(:@cache, original_cache)
     Rack::Attack.enabled = original_enabled
