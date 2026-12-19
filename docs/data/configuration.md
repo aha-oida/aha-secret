@@ -44,6 +44,7 @@ These variables should be customized for production deployments:
 ### **Tier 4: Optional Features**
 These variables enable specific features or customizations:
 - `display_version` — Show version in footer
+- `max_links` — Maximum number of one-time links created per submission (set to `1` to hide the selector)
 - `random_secret_*` — Random secret generation options
 - `custom.*` — UI customization options
 
@@ -75,6 +76,7 @@ The following environment variables can be used to configure **aha-secret**. Mos
 | `AHA_SECRET_RATE_LIMIT_PERIOD` | Rate limit period (seconds) | `60` | `rate_limit_period` | [REQUIRED] Used by Rack::Attack |
 | `AHA_SECRET_DEFAULT_LOCALE` | Default locale | `en` | `default_locale` | [REQUIRED] |
 | `AHA_SECRET_MAX_MSG_LENGTH` | Max message length | `20000` | `max_msg_length` | [REQUIRED] |
+| `AHA_SECRET_MAX_LINKS` | Max number of links that can be created at once | `10` | `max_links` | [OPTIONAL] Set to `1` to disable multi-link selection |
 | `AHA_SECRET_DISPLAY_VERSION` | Display version in footer | `false` | `display_version` | [OPTIONAL] Set to `true` to show version |
 | `AHA_SECRET_PERMITTED_ORIGINS` | CORS/CSRF allowed origins | *(none)* | `permitted_origins` | [REQUIRED FOR PRODUCTION] See [Permitted Origins documentation](#permitted-origins) |
 | `AHA_SECRET_APP_LOCALE` | Force app locale | *(none)* | *(none)* | [OPTIONAL] Overrides default_locale when set |
@@ -111,6 +113,7 @@ default: &common_settings
   base_url: "/"
   default_locale: "en"
   max_msg_length: 20000
+  max_links: 10
   session_secret: "your-secret-key-here"
   memcache_url: "localhost:11211"
   permitted_origins: "http://localhost"

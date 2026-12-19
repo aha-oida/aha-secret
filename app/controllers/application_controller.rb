@@ -52,7 +52,7 @@ class ApplicationController < Sinatra::Base
   end
 
   get '/' do
-    erb :index, locals: { max_msg_length: AppConfig.max_msg_length }
+    erb :index, locals: { max_msg_length: AppConfig.max_msg_length, max_links: AppConfig.max_links }
   end
 
   # This will be a ajax call

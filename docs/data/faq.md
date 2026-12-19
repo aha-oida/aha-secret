@@ -68,6 +68,17 @@ layout: default
    ```
    {: .fs-6 }
 
+7. >Can I share the same secret with multiple people?
+   {: .fs-6 }
+
+   ```
+      Yes, you can choose how many links to generate when creating a secret.
+      Each link is encrypted separately in your browser with its own unique key
+      and stored as an independent one-time secret that is destroyed after its
+      first reveal.
+   ```
+   {: .fs-6 }
+
 
 ----
 

@@ -42,6 +42,7 @@ class AppConfig
   # Additional config keys that are optional and not validated
   OPTIONAL_KEYS = %w[
     permitted_origins
+    max_links
     random_secret_symbols
     random_secret_default_length
     random_secret_min_length
