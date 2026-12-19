@@ -46,7 +46,7 @@ These variables enable specific features or customizations:
 - `display_version` — Show version in footer
 - `random_secret_*` — Random secret generation options
 - `custom.*` — UI customization options
-- `allowlist`, `blocklist` — IP-based access restrictions for creating and reading secrets
+- `allowlist`, `blocklist`, `trusted_proxies` — IP-based access restrictions and trusted reverse proxies for creating and reading secrets
 
 **Impact if missing:** Features are disabled or use defaults.
 
@@ -81,6 +81,7 @@ The following environment variables can be used to configure **aha-secret**. Mos
 | `AHA_SECRET_APP_LOCALE` | Force app locale | *(none)* | *(none)* | [OPTIONAL] Overrides default_locale when set |
 | `AHA_SECRET_ALLOWLIST` | IP allowlist as a JSON array | `[]` | `allowlist` | [OPTIONAL] See [IP access lists](#ip-access-lists) |
 | `AHA_SECRET_BLOCKLIST` | IP blocklist as a JSON array | `[]` | `blocklist` | [OPTIONAL] See [IP access lists](#ip-access-lists) |
+| `AHA_SECRET_TRUSTED_PROXIES` | Trusted reverse-proxy IPs/CIDRs as a JSON array | `[]` | `trusted_proxies` | [OPTIONAL] See [IP access lists](#ip-access-lists) |
 | `RACK_ENV` | Rack environment | `development` | *(none)* | [RECOMMENDED] Use `production` for deployment, `test` for tests |
 | `DATABASE_URL` | Complete database connection URL | SQLite database for the environment | `config/database.yml` | [OPTIONAL] Takes precedence over `config/database.yml`; recommended for PostgreSQL. See [Database]({{ 'data/installation/database' | relative_url }}) |
 | `DATABASE_ADAPTER` | Production database adapter | `sqlite3` | `config/database.yml` | [OPTIONAL] Use `postgresql` with the optional PostgreSQL bundle |
@@ -245,6 +246,7 @@ array:
 ```sh
 AHA_SECRET_ALLOWLIST='[{"ip":"192.168.0.0/24","type":"create"},{"ip":"2001:db8::/32","type":"create"}]'
 AHA_SECRET_BLOCKLIST='[{"ip":"192.168.0.42"}]'
+AHA_SECRET_TRUSTED_PROXIES='["127.0.0.1","::1"]'
 ```
 
 In `docker-compose.yml`:
@@ -253,14 +255,16 @@ In `docker-compose.yml`:
 environment:
   AHA_SECRET_ALLOWLIST: '[{"ip":"192.168.0.0/24","type":"create"}]'
   AHA_SECRET_BLOCKLIST: '[{"ip":"192.168.0.42","type":"both"}]'
+  AHA_SECRET_TRUSTED_PROXIES: '["127.0.0.1","::1"]'
 ```
 
-Restart the application after changing these settings. The policy uses Rack's
-client IP resolution, which trusts forwarding headers from loopback and private
-proxy addresses by default. Behind a reverse proxy, ensure it overwrites
-client-supplied forwarding headers and that untrusted clients cannot reach the
-application directly or through another trusted network. Verify the IP seen by
-the application before relying on these lists; shared NAT addresses cannot
+Restart the application after changing these settings. By default,
+`trusted_proxies` is empty (`[]`), so the policy uses `REMOTE_ADDR` directly and
+ignores forwarding headers. Behind a reverse proxy, list only your proxy
+IPs/CIDRs in `trusted_proxies` (or `AHA_SECRET_TRUSTED_PROXIES`), ensure the
+proxy overwrites client-supplied forwarding headers, and make sure untrusted
+clients cannot reach the application directly. Verify the IP seen by the
+application before relying on these lists; shared NAT addresses cannot
 distinguish individual users.
 
 #### Permitted Origins

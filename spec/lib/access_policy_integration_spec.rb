@@ -15,6 +15,7 @@ RSpec.describe 'IP access lists' do
     ENV['AHA_SECRET_MEMCACHE_URL'] = ''
     ENV.delete('AHA_SECRET_ALLOWLIST')
     ENV.delete('AHA_SECRET_BLOCKLIST')
+    ENV.delete('AHA_SECRET_TRUSTED_PROXIES')
     example.run
   ensure
     ENV.replace(original_env)
@@ -38,6 +39,10 @@ RSpec.describe 'IP access lists' do
 
     session.get('/', {}, client)
     expect(session.last_response.status).to eq(403)
+    expect(session.last_response.headers['content-security-policy']).to eq("default-src 'self'")
+    expect(session.last_response.headers['x-frame-options']).to eq('SAMEORIGIN')
+    expect(session.last_response.headers['x-content-type-options']).to eq('nosniff')
+    expect(session.last_response.headers['x-xss-protection']).to eq('1; mode=block')
     expect(session.last_response.body).to include('<div id="main"', 'class="error-msg"', 'class="warning-sign"')
     expect(session.last_response.body).to include('Creating a secret is disabled')
     session.get('/other/%2e%2e', {}, client)
@@ -47,6 +52,7 @@ RSpec.describe 'IP access lists' do
     expect(session.last_response.body).to be_empty
     session.post('/', { bin: { payload: 'encrypted' } }, client)
     expect(session.last_response.status).to eq(403)
+    expect(session.last_response.headers['x-content-type-options']).to eq('nosniff')
     expect(JSON.parse(session.last_response.body)).to include('msg' => /Creating a secret is disabled/)
     expect(Bin.count).to eq(1)
     session.get("/bins/#{bin.id}", {}, client)
@@ -137,5 +143,52 @@ RSpec.describe 'IP access lists' do
     session.get('/', {}, { 'REMOTE_ADDR' => '198.51.100.1' })
     expect(session.last_response.status).to eq(403)
     expect(session.last_response.body).to include('Das Erstellen von Geheimnissen')
+  end
+
+  it 'resolves RFC1918 clients behind trusted proxies and ignores spoofed headers from untrusted peers' do
+    ENV['AHA_SECRET_ALLOWLIST'] = '[{"ip":"192.168.0.0/24","type":"create"}]'
+    ENV['AHA_SECRET_BLOCKLIST'] = '[{"ip":"192.168.0.42","type":"create"}]'
+    ENV['AHA_SECRET_TRUSTED_PROXIES'] = '["127.0.0.1","10.0.0.1"]'
+    session = build_app
+
+    session.get('/', {}, {
+      'REMOTE_ADDR' => '127.0.0.1',
+      'HTTP_X_FORWARDED_FOR' => '203.0.113.1, 192.168.0.50, 10.0.0.1'
+    })
+    expect(session.last_response.status).to eq(200)
+
+    session.get('/', {}, {
+      'REMOTE_ADDR' => '127.0.0.1',
+      'HTTP_X_FORWARDED_FOR' => '192.168.0.50, 192.168.0.42'
+    })
+    expect(session.last_response.status).to eq(403)
+
+    session.get('/', {}, {
+      'REMOTE_ADDR' => '192.168.0.42',
+      'HTTP_X_FORWARDED_FOR' => '192.168.0.50'
+    })
+    expect(session.last_response.status).to eq(403)
+
+    session.get('/', {}, { 'REMOTE_ADDR' => '::ffff:192.168.0.50' })
+    expect(session.last_response.status).to eq(200)
+
+    session.get('/', {}, { 'REMOTE_ADDR' => '::ffff:192.168.0.42' })
+    expect(session.last_response.status).to eq(403)
+  end
+
+  it 'ignores forwarded headers by default when no trusted proxies are configured' do
+    ENV['AHA_SECRET_BLOCKLIST'] = '[{"ip":"192.168.0.42","type":"create"}]'
+    session = build_app
+
+    session.get('/', {}, {
+      'REMOTE_ADDR' => '192.168.0.42',
+      'HTTP_X_FORWARDED_FOR' => '192.168.0.50'
+    })
+    expect(session.last_response.status).to eq(403)
+  end
+
+  it 'fails to boot with an invalid trusted_proxies override' do
+    ENV['AHA_SECRET_TRUSTED_PROXIES'] = 'not-json'
+    expect { build_app }.to raise_error(ArgumentError, /trusted_proxies/)
   end
 end

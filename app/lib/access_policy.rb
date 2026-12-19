@@ -11,9 +11,10 @@ class AccessPolicy
   READ_PATH = Mustermann.new('/bins/:id')
   REVEAL_PATH = Mustermann.new('/bins/:id/reveal')
 
-  def initialize(allowlist, blocklist)
+  def initialize(allowlist, blocklist, trusted_proxies: [])
     @allowlist = parse_list(allowlist, 'allowlist')
     @blocklist = parse_list(blocklist, 'blocklist')
+    @trusted_proxies = parse_trusted_proxies(trusted_proxies)
   end
 
   def operation(request)
@@ -26,27 +27,44 @@ class AccessPolicy
     nil
   end
 
+  def client_ip(request)
+    remote_addresses = split_addresses(request.get_header('REMOTE_ADDR'))
+    return nil if remote_addresses.empty?
+
+    remote_addresses.reverse_each { |ip| return ip unless trusted_proxy?(ip) }
+    resolve_forwarded_ip(request.forwarded_for, remote_addresses.first)
+  end
+
   def allowed?(ip, operation)
     allowed = rules_for(@allowlist, operation)
     blocked = rules_for(@blocklist, operation)
     return true if allowed.empty? && blocked.empty?
-    return false if ip.to_s.include?('/')
 
-    address = IPAddr.new(ip)
+    address = parse_client_ip(ip)
+    return false unless address
+
     !matching?(blocked, address) && (allowed.empty? || matching?(allowed, address))
-  rescue IPAddr::Error, TypeError
-    false
   end
 
   private
 
-  def parse_list(value, name)
+  def parse_array(value, name)
     value = JSON.parse(value) if value.is_a?(String)
     raise ArgumentError, "#{name} must be an array" unless value.is_a?(Array)
 
-    value.map.with_index { |entry, index| parse_entry(entry, "#{name}[#{index}]") }
+    value
   rescue JSON::ParserError => e
     raise ArgumentError, "#{name} must be a JSON array: #{e.message}"
+  end
+
+  def parse_list(value, name)
+    parse_array(value, name).map.with_index { |entry, index| parse_entry(entry, "#{name}[#{index}]") }
+  end
+
+  def parse_trusted_proxies(value)
+    parse_array(value, 'trusted_proxies').map.with_index do |entry, index|
+      parse_trusted_proxy(entry, "trusted_proxies[#{index}]")
+    end
   end
 
   def parse_entry(entry, label)
@@ -57,9 +75,49 @@ class AccessPolicy
     type = entry.fetch('type', 'both')
     raise ArgumentError, "#{label} has invalid type #{type.inspect}" unless TYPES.include?(type)
 
-    { ip: IPAddr.new(entry['ip']), type: type }
+    { ip: normalize_ip(IPAddr.new(entry['ip'])), type: type }
   rescue IPAddr::Error => e
     raise ArgumentError, "#{label} has invalid ip: #{e.message}"
+  end
+
+  def parse_trusted_proxy(entry, label)
+    raise ArgumentError, "#{label} must be an IP or CIDR string" unless entry.is_a?(String)
+
+    normalize_ip(IPAddr.new(entry))
+  rescue IPAddr::Error => e
+    raise ArgumentError, "#{label} has invalid ip: #{e.message}"
+  end
+
+  def parse_client_ip(ip)
+    return nil unless ip.is_a?(String) && !ip.include?('/')
+
+    normalize_ip(IPAddr.new(ip))
+  rescue IPAddr::Error
+    nil
+  end
+
+  def normalize_ip(address)
+    address.ipv4_mapped? ? address.native : address
+  end
+
+  def resolve_forwarded_ip(forwarded, fallback)
+    return fallback if forwarded.nil? || forwarded.empty?
+
+    forwarded.reverse_each { |ip| return ip unless trusted_proxy?(ip) }
+    forwarded.first
+  end
+
+  def split_addresses(value)
+    value ? value.strip.split(/[, \t]+/) : []
+  end
+
+  def trusted_proxy?(ip)
+    return false if @trusted_proxies.empty?
+
+    address = parse_client_ip(ip)
+    return false unless address
+
+    @trusted_proxies.any? { |proxy| proxy.include?(address) }
   end
 
   def rules_for(entries, operation)

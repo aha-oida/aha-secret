@@ -14,6 +14,7 @@ feature 'IP access restrictions', type: :feature, js: true do
     Rack::Attack.enabled = true
     ENV['AHA_SECRET_MEMCACHE_URL'] = ''
     ENV['AHA_SECRET_BLOCKLIST'] = '[{"ip":"198.51.100.1"}]'
+    ENV['AHA_SECRET_TRUSTED_PROXIES'] = '["127.0.0.1","::1"]'
     AppConfig.reload!('test')
     Capybara.app = build_capybara_app
     example.run

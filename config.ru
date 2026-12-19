@@ -14,15 +14,22 @@ require_relative 'app/lib/access_policy'
 logger = Logger.new($stdout)
 logger.info("AHA-Secret version: #{AhaSecret::VERSION}")
 
-policy = AccessPolicy.new(AppConfig.allowlist, AppConfig.blocklist)
+policy = AccessPolicy.new(
+  AppConfig.allowlist,
+  AppConfig.blocklist,
+  trusted_proxies: AppConfig.trusted_proxies
+)
 
 use Rack::Protection::PathTraversal
+use Rack::Protection::ContentSecurityPolicy
+use Rack::Protection::FrameOptions
+use Rack::Protection::XSSHeader
 use Rack::MethodOverride
 use Rack::Attack
 
 Rack::Attack.blocklist('secret access policy') do |req|
   operation = policy.operation(req)
-  operation && !policy.allowed?(req.ip, operation)
+  operation && !policy.allowed?(policy.client_ip(req), operation)
 end
 
 Rack::Attack.blocklisted_responder = lambda do |req|
@@ -55,7 +62,8 @@ use Rack::Session::Cookie,
     expire_after: 3600 * 24,
     secret: AppConfig.session_secret
 use Rack::Protection,
-    use: %i[content_security_policy authenticity_token],
+    use: %i[authenticity_token],
+    except: %i[path_traversal frame_options xss_header],
     permitted_origins: AppConfig.permitted_origins
 
 run ApplicationController
