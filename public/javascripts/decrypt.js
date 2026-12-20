@@ -87,15 +87,12 @@ async function fetchEncrypted() {
     },
   }).then((response) => {
     if (response.status === 403) {
-      return response.json().then((error) => {
+      return response.json().catch(() => null).then((error) => {
         if (error && typeof error.msg === 'string' && error.msg.length > 0) {
           setAlert(error.msg, false);
         } else {
           setAlert("decryptionError");
         }
-        return null;
-      }).catch(() => {
-        setAlert("decryptionError");
         return null;
       });
     }

@@ -117,6 +117,9 @@ default: &common_settings
   max_msg_length: 20000
   session_secret: "your-secret-key-here"
   memcache_url: "localhost:11211"
+  allowlist: []
+  blocklist: []
+  trusted_proxies: []
   permitted_origins: "http://localhost"
   display_version: false  # Set to true to display version in footer
   custom:
@@ -164,109 +167,6 @@ For production, serve the application over HTTPS (SSL/TLS). The browser WebCrypt
 
 Without HTTPS in production, client-side encryption/decryption flows will not work reliably.
 
-### IP Access Lists
-
-Configure `allowlist` and `blocklist` in `config/config.yml` using arrays of
-entries. Each entry has an `ip` address or CIDR range (IPv4 or IPv6) and an
-optional `type`: `create`, `read`, or `both` (the default).
-
-For each operation with at least one allowlist entry, only matching IPs may use
-that operation. If there are no allowlist entries for an operation, it is open
-to all IPs unless blocked. Blocklist matches always win, including over
-allowlist matches. `create` covers `GET`/`HEAD` and `POST` on `/`; `read`
-covers `GET`/`HEAD` on `/bins/:id` and `PATCH` on `/bins/:id/reveal`.
-Access restrictions return HTTP 403 and work independently of memcache and
-rate limiting. Empty lists preserve unrestricted access. Invalid entries or
-malformed JSON prevent startup.
-
-#### Examples
-
-**1. Internal-only creation, public reading (`config/config.yml`)**
-
-Anyone can read secrets, but only the office/VPN subnet or a specific IP can
-create new ones:
-
-```yaml
-production:
-  <<: *common_settings
-  allowlist:
-    - ip: 192.168.0.0/24
-      type: create
-    - ip: 10.10.0.5
-      type: create
-  blocklist: []
-```
-
-**2. Private instance (restrict both create and read, IPv4 + IPv6)**
-
-Omitting `type` defaults to `both`:
-
-```yaml
-production:
-  <<: *common_settings
-  allowlist:
-    - ip: 10.0.0.0/8
-    - ip: 2001:db8::/32
-      type: both
-  blocklist: []
-```
-
-**3. Allow a subnet, but block specific IPs (`blocklist` wins over `allowlist`)**
-
-```yaml
-production:
-  <<: *common_settings
-  allowlist:
-    - ip: 192.168.0.0/24
-      type: create
-  blocklist:
-    - ip: 192.168.0.42
-      type: create
-    - ip: 203.0.113.10 # blocks both create and read
-```
-
-**4. Public instance with specific IPs/ranges blocked**
-
-```yaml
-production:
-  <<: *common_settings
-  allowlist: []
-  blocklist:
-    - ip: 198.51.100.0/24
-      type: create
-    - ip: 2001:db8:bad::/48
-      type: read
-```
-
-**5. Environment variables (`.env` / `docker-compose.yml`)**
-
-Environment variables override the corresponding entire YAML list and use a JSON
-array:
-
-```sh
-AHA_SECRET_ALLOWLIST='[{"ip":"192.168.0.0/24","type":"create"},{"ip":"2001:db8::/32","type":"create"}]'
-AHA_SECRET_BLOCKLIST='[{"ip":"192.168.0.42"}]'
-AHA_SECRET_TRUSTED_PROXIES='["127.0.0.1","::1"]'
-```
-
-In `docker-compose.yml`:
-
-```yaml
-environment:
-  AHA_SECRET_ALLOWLIST: '[{"ip":"192.168.0.0/24","type":"create"}]'
-  AHA_SECRET_BLOCKLIST: '[{"ip":"192.168.0.42","type":"both"}]'
-  AHA_SECRET_TRUSTED_PROXIES: '["127.0.0.1","::1"]'
-```
-
-Restart the application after changing these settings. By default,
-`trusted_proxies` is empty (`[]`), so the policy uses `REMOTE_ADDR` directly and
-ignores forwarding headers. Behind a reverse proxy, list only your proxy
-IPs/CIDRs in `trusted_proxies` (or `AHA_SECRET_TRUSTED_PROXIES`), ensure the
-proxy overwrites client-supplied forwarding headers, and make sure untrusted
-clients cannot reach the application directly. Verify the IP seen by the
-application before relying on these lists; shared NAT addresses cannot
-distinguish individual users.
-
 #### Permitted Origins
 
 `AHA_SECRET_PERMITTED_ORIGINS` controls which origins are allowed to access the application and protects against CORS and CSRF attacks.
@@ -311,6 +211,189 @@ permitted_origins: "https://example.com,https://www.example.com"
 ### Disabling Background Jobs
 
 Set `SKIP_SCHEDULER=true` to prevent Rufus::Scheduler from running background jobs (e.g., in test or CI environments).
+
+## IP Access Lists
+
+You can restrict who is allowed to **create** secrets, **read** secrets, or **both** by IPv4/IPv6 address or CIDR range using `allowlist`, `blocklist`, and `trusted_proxies`.
+
+- Works independently of Memcached and rate limiting (`memcache_url` can stay empty).
+- Blocked browser requests (`GET`/`HEAD`) return HTTP `403` with a localized error page; blocked API/AJAX requests (`POST`/`PATCH`) return HTTP `403` JSON (`{"msg": "..."}`) without creating or deleting secrets.
+- Static assets (`/stylesheets/*`, `/javascripts/*`, `/images/*`, `/favicon.ico`) are never blocked so the `403` page renders properly.
+
+### How Rules Are Evaluated
+
+Each rule entry targets an operation via its `type` field:
+
+| `type` | Covered endpoints | Notes |
+|--------|-------------------|-------|
+| `create` | `GET /`, `HEAD /`, `POST /` | Creating new secrets |
+| `read` | `GET /bins/:id`, `HEAD /bins/:id`, `PATCH /bins/:id/reveal` | Viewing and revealing existing secrets |
+| `both` *(default)* | All `create` and `read` endpoints | Used automatically when `type` is omitted |
+
+For every request to a `create` or `read` endpoint, the matching rules (`type` equals that operation or `both`) are evaluated in this exact order:
+
+1. **No matching rules in either list** → **Allowed** (unrestricted default).
+2. **Client IP cannot be parsed as a single IP** → **Blocked (`403`)** (fail-closed).
+3. **Client IP matches any `blocklist` entry** → **Blocked (`403`)** — **`blocklist` always wins over `allowlist`**.
+4. **`allowlist` has at least one matching entry for that operation** → **Allowed only if the client IP matches**; all other IPs are **Blocked (`403`)**.
+5. **Otherwise** → **Allowed**.
+
+{: .note }
+> - **`create` and `read` are independent:** Adding an `allowlist` entry with `type: create` restricts *only* secret creation; `read` stays open to everyone unless you also add a `read` or `both` rule.
+> - **Dual-stack IPv4/IPv6:** IPv4-mapped IPv6 addresses (such as `::ffff:192.0.2.1`) are automatically normalized to IPv4, so IPv4 rules match dual-stack sockets.
+> - **Localhost is NOT exempt:** Unlike rate limiting, IP access lists also apply to `127.0.0.1` and `::1`.
+
+### Step-by-Step Setup
+
+#### Step 1: Choose YAML (`config/config.yml`) or Environment Variables
+
+| Setting | `config/config.yml` Key | Environment Variable | Value Format | Default |
+|---------|-------------------------|----------------------|--------------|---------|
+| Allowlist | `allowlist` | `AHA_SECRET_ALLOWLIST` | Array of `{"ip": "<IP or CIDR>", "type": "<create, read, or both>"}` (`type` optional) | `[]` |
+| Blocklist | `blocklist` | `AHA_SECRET_BLOCKLIST` | Array of `{"ip": "<IP or CIDR>", "type": "<create, read, or both>"}` (`type` optional) | `[]` |
+| Trusted proxies | `trusted_proxies` | `AHA_SECRET_TRUSTED_PROXIES` | Array of `"<IP or CIDR>"` **strings** (not objects) | `[]` |
+
+Keep these rules in mind before editing:
+
+- **ENV replaces YAML completely:** Setting `AHA_SECRET_ALLOWLIST` replaces the entire YAML `allowlist` (lists are never merged).
+- **Use `'[]'`, never `""`:** To clear a YAML list with an environment variable, set it to `'[]'`. Setting an empty string (`""`) causes startup to fail with a JSON parse error.
+- **Fail-fast startup validation:** Malformed JSON, unknown keys (e.g. typos like `types`), invalid `type` values, or invalid IP/CIDR strings prevent the application from starting so it never runs silently unprotected.
+- **Restart required:** Restart **aha-secret** after changing any of these settings.
+
+#### Step 2: Configure `trusted_proxies` If Running Behind a Reverse Proxy
+
+{: .warning }
+> By default, `trusted_proxies` is empty (`[]`), which means **aha-secret** evaluates rules against `REMOTE_ADDR` only and ignores `Forwarded` and `X-Forwarded-For`.
+>
+> If **aha-secret** runs behind nginx, Caddy, Traefik, Apache, or a Docker reverse proxy and you leave `trusted_proxies` empty, **every request appears to come from the proxy's IP** (such as `127.0.0.1` or the Docker bridge IP), not the real client IP.
+
+If you deploy behind a reverse proxy, complete **all three** checks:
+
+1. **List only your proxy IP(s) or proxy subnet** in `trusted_proxies` / `AHA_SECRET_TRUSTED_PROXIES` (for example `["127.0.0.1", "::1"]` for a reverse proxy on the same host, or the reverse proxy's container IP / Docker bridge CIDR). Never put `0.0.0.0/0` or end-user subnets in `trusted_proxies`.
+2. **Overwrite both `Forwarded` and `X-Forwarded-For` on the proxy** so clients cannot spoof their IP. Rack prefers a non-empty `Forwarded` header over `X-Forwarded-For`, so clear `Forwarded` if you use `X-Forwarded-For` (see the [Reverse-Proxy](#reverse-proxy) nginx example below).
+3. **Block direct access to the app port** (for example bind to `127.0.0.1:9292` or an internal Docker network) so untrusted clients cannot bypass the reverse proxy.
+
+When a request arrives from a trusted proxy, **aha-secret** walks the forwarded address chain right-to-left and picks the rightmost address that is not in `trusted_proxies`. Note that multiple users behind a shared NAT or corporate VPN share one external IP and cannot be distinguished individually.
+
+#### Step 3: Copy and Adapt a Recipe
+
+**1. Internal-only creation, public reading (`config/config.yml`)**
+
+Anyone with a secret link can read it, but only your office/VPN subnet or specific IPs can create new secrets:
+
+```yaml
+production:
+  <<: *common_settings
+  allowlist:
+    - ip: 192.168.0.0/24
+      type: create
+    - ip: 10.10.0.5
+      type: create
+  blocklist: []
+  trusted_proxies:
+    - 127.0.0.1
+    - "::1"
+```
+
+**2. Private instance (restrict both create and read, IPv4 + IPv6)**
+
+Omitting `type` defaults to `both`:
+
+```yaml
+production:
+  <<: *common_settings
+  allowlist:
+    - ip: 10.0.0.0/8
+    - ip: 2001:db8::/32
+      type: both
+  blocklist: []
+```
+
+**3. Allow a subnet, but block specific IPs (`blocklist` wins over `allowlist`)**
+
+```yaml
+production:
+  <<: *common_settings
+  allowlist:
+    - ip: 192.168.0.0/24
+      type: create
+  blocklist:
+    - ip: 192.168.0.42
+      type: create
+    - ip: 203.0.113.10 # blocks both create and read
+```
+
+**4. Public instance with specific IPs or ranges blocked**
+
+```yaml
+production:
+  <<: *common_settings
+  allowlist: []
+  blocklist:
+    - ip: 198.51.100.0/24
+      type: create
+    - ip: 2001:db8:bad::/48
+      type: read
+```
+
+**5. Disable creating (or reading) for all IPs**
+
+Block both `0.0.0.0/0` (all IPv4) and `::/0` (all IPv6) for the target operation:
+
+```yaml
+production:
+  <<: *common_settings
+  allowlist: []
+  blocklist:
+    - ip: 0.0.0.0/0
+      type: create
+    - ip: "::/0"
+      type: create
+```
+
+**6. Environment variables (`.env` / `docker-compose.yml`)**
+
+In shell or `.env` (wrap the JSON array in single quotes):
+
+```sh
+AHA_SECRET_ALLOWLIST='[{"ip":"192.168.0.0/24","type":"create"},{"ip":"2001:db8::/32","type":"create"}]'
+AHA_SECRET_BLOCKLIST='[{"ip":"192.168.0.42"}]'
+AHA_SECRET_TRUSTED_PROXIES='["127.0.0.1","::1"]'
+```
+
+In `docker-compose.yml`:
+
+```yaml
+environment:
+  AHA_SECRET_ALLOWLIST: '[{"ip":"192.168.0.0/24","type":"create"}]'
+  AHA_SECRET_BLOCKLIST: '[{"ip":"192.168.0.42","type":"both"}]'
+  AHA_SECRET_TRUSTED_PROXIES: '["127.0.0.1","::1"]'
+```
+
+#### Step 4: Verify Before Relying on the Rules
+
+After restarting the application, run these quick checks:
+
+1. **Confirm clean startup:** Check container/app logs to verify there are no `ArgumentError` messages during boot.
+2. **Test an allowed IP:** Confirm `GET /` returns `200 OK` (and `GET /bins/<id>` if reading is allowed).
+3. **Test a blocked IP:** Confirm `GET /` returns `403 Forbidden` with the forbidden HTML page, and `POST /` returns `403 Forbidden` JSON (`{"msg": "..."}`):
+   ```sh
+   curl -i https://your-domain.example/
+   curl -i -X POST https://your-domain.example/
+   ```
+4. **Test header spoofing (reverse-proxy setups):** From a blocked/external IP, send a forged `X-Forwarded-For` or `Forwarded` header with an allowlisted IP and verify the request is still rejected with `403`:
+   ```sh
+   curl -i -H "X-Forwarded-For: 192.168.0.10" -H "Forwarded: for=192.168.0.10" https://your-domain.example/
+   ```
+
+### Troubleshooting IP Access Lists
+
+| Symptom | Likely Cause | Fix |
+|---------|--------------|-----|
+| App fails to start (`must be a JSON array`, `invalid ip`, `invalid type`, or `must contain an ip and optional type`) | Malformed JSON, empty string `""` in ENV, typo in key/type, or objects used in `trusted_proxies` | Use valid JSON arrays, `'[]'` instead of `""`, only `ip` and `type` (`create`/`read`/`both`) for lists, and plain IP/CIDR strings for `trusted_proxies`. |
+| Every user is blocked (or allowed) behind nginx/Traefik/Docker | `trusted_proxies` is empty or does not match the proxy's `REMOTE_ADDR`, or the proxy does not overwrite `Forwarded`/`X-Forwarded-For` | Add the proxy IP/CIDR to `trusted_proxies` and ensure the proxy overwrites both `Forwarded` and `X-Forwarded-For`. |
+| Changes in `config/config.yml` have no effect | Corresponding `AHA_SECRET_*` ENV variable is set, or the app was not restarted | Unset the ENV variable (or update it instead) and restart the application. |
+| Reading is still public after setting `allowlist` | Entries use `type: create`, which does not restrict `read` | Change `type` to `both` (or omit `type`), or add separate `type: read` allowlist entries. |
 
 ## Custom Style
 
@@ -372,6 +455,10 @@ server {
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
 }
 ```
+
+{: .note }
+> If you use [IP Access Lists](#ip-access-lists) with this nginx setup, add `127.0.0.1` (and `::1` if applicable) to `trusted_proxies` / `AHA_SECRET_TRUSTED_PROXIES`. Notice that `proxy_set_header Forwarded "";` and `proxy_set_header X-Forwarded-For $remote_addr;` overwrite client-supplied forwarding headers so clients cannot spoof their IP.
+
 ----
 
 [aha-secret]: https://github.com/aha-oida/aha-secret
