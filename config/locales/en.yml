@@ -19,6 +19,8 @@ en:
   copy_clipboard: Copy to clipboard
   create: Create Secret
   create_another: Create another secret
+  create_links_partial_error: Only %{created} of %{total} links could be created.
+  create_secret_error: Could not create the secret. Please try again.
   day: day
   days: days
   decrypted_header: Your decrypted message
@@ -45,6 +47,9 @@ en:
         body: Write a message, encrypt it in your browser, and create a secret link.
         title: Share encrypted
     title: How it works
+  link_status_copied: Copied
+  link_status_new: New
+  links_count_label: Links
   minutes: minutes
   open_source: is free open source software
   pastelimit_exceeded: Pasting this content exceeds the maximum allowed characters
@@ -53,10 +58,13 @@ en:
   random_quality: Quality
   random_secret: Generate Random
   random_settings: Customize
+  rate_limit_exceeded: Rate limit exceeded. Please try again later.
   reveal_info: Click this button to reveal the secret
   reveal_label: Reveal
   secret_destroy: Keep in mind that this secret is automatically destroyed after it is revealed for the first time
+  secret_destroy_multiple: Keep in mind that each link can only be revealed once and is automatically destroyed after it is revealed for the first time
   share_link: Share the following link
+  share_links: Share the following links
   show_header: Someone shares a secret with you
   unlock_label: Unlock
   use_capital: Capital

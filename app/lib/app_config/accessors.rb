@@ -9,6 +9,7 @@ class AppConfig
     DEFAULT_CLEANUP_SCHEDULE      = '10m'
     DEFAULT_LOCALE                = 'en'
     DEFAULT_MAX_MSG_LENGTH        = 20_000
+    DEFAULT_MAX_LINKS             = 10
     DEFAULT_MIN_CALC_LENGTH       = 256
     DEFAULT_CALC_LENGTH_THRESHOLD = 128
     DEFAULT_RATE_LIMIT            = 65
@@ -46,6 +47,15 @@ class AppConfig
     def max_msg_length
       ensure_loaded
       coerce_integer(@config.max_msg_length, DEFAULT_MAX_MSG_LENGTH)
+    end
+
+    def max_links
+      ensure_loaded
+      value = coerce_integer(@config.max_links, DEFAULT_MAX_LINKS)
+      return value if value >= 1
+
+      warn "[CONFIG WARNING] Expected max_links >= 1 but got '#{value}'. Falling back to #{DEFAULT_MAX_LINKS}."
+      DEFAULT_MAX_LINKS
     end
 
     def random_secret_symbols

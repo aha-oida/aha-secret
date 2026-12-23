@@ -218,5 +218,175 @@ feature 'Create Bin', type: :feature, js: true do
     expect(page).to have_field('bin[payload]', with: '', visible: :all)
   end
 
+  scenario 'User creates multiple links with independent encryption and tracks copy status' do
+    visit '/'
+    fill_in 'bin[payload]', with: 'Shared team secret'
+    select '3', from: 'links-count'
+    click_button 'Create Secret'
 
+    expect(page).to have_selector('#multi-link-view', visible: true)
+    expect(page).not_to have_selector('#single-link-view', visible: true)
+
+    items = all('#secret-links-list .secret-link-item', count: 3)
+    expect(items.map { |item| item.find('.secret-link-index').text }).to eq(['1.', '2.', '3.'])
+    expect(items.map { |item| item.find('.secret-link-status').text }).to eq(%w[New New New])
+    expect(items.map { |item| item['data-status'] }).to eq(%w[new new new])
+
+    urls = items.map { |item| item.find('.secret-link-url').value }
+    expect(urls.uniq.length).to eq(3)
+    urls.each { |url| expect(url).to include('/bins/') }
+
+    # Verify each link has a distinct bin ID, distinct key/IV fragment, and distinct DB ciphertext
+    fragments = urls.map { |url| url.split('#', 2).last }
+    expect(fragments.uniq.length).to eq(3)
+    expect(Bin.count).to eq(3)
+    expect(Bin.all.map(&:payload).uniq.length).to eq(3)
+
+    page.execute_script(<<~JS)
+      window.copiedTexts = [];
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: (text) => {
+            window.copiedTexts.push(text);
+            return Promise.resolve();
+          }
+        }
+      });
+    JS
+
+    # Copying link #2 marks only link #2 as Copied
+    items[1].find('.secret-link-copy').click
+    expect(items[1]).to have_css('.secret-link-status[data-status="copied"]', text: 'Copied')
+    expect(items[1]['data-status']).to eq('copied')
+    expect(items[0]).to have_css('.secret-link-status[data-status="new"]', text: 'New')
+    expect(items[2]).to have_css('.secret-link-status[data-status="new"]', text: 'New')
+    expect(page.evaluate_script('window.copiedTexts')).to eq([urls[1]])
+
+    # Manual copy event on link #1 input also transitions link #1 to Copied
+    page.execute_script("document.getElementById('secret-url-1').dispatchEvent(new Event('copy', { bubbles: true }))")
+    expect(items[0]).to have_css('.secret-link-status[data-status="copied"]', text: 'Copied')
+    expect(items[2]).to have_css('.secret-link-status[data-status="new"]', text: 'New')
+
+    # Each link can be revealed independently once
+    visit urls[0]
+    click_button 'Reveal'
+    expect(find('#dec-msg').value).to eq('Shared team secret')
+    expect(Bin.count).to eq(2)
+
+    # First link is now destroyed
+    page.refresh
+    expect(page).to have_content('This entry was not found')
+
+    # Remaining links still decrypt the secret
+    visit urls[1]
+    click_button 'Reveal'
+    expect(find('#dec-msg').value).to eq('Shared team secret')
+    expect(Bin.count).to eq(1)
+
+    visit urls[2]
+    click_button 'Reveal'
+    expect(find('#dec-msg').value).to eq('Shared team secret')
+    expect(Bin.count).to eq(0)
+  end
+
+  scenario 'User creates multiple password-protected links and unlocks each independently' do
+    visit '/'
+    fill_in 'bin[payload]', with: 'Protected team secret'
+    page.execute_script("document.getElementById('has_password').click()")
+    expect(page).to have_field('add-password', visible: true)
+    fill_in 'add-password', with: 'team-pass'
+    select '2', from: 'links-count'
+    click_button 'Create Secret'
+
+    items = all('#secret-links-list .secret-link-item', count: 2)
+    urls = items.map { |item| item.find('.secret-link-url').value }
+    expect(urls.uniq.length).to eq(2)
+    expect(Bin.count).to eq(2)
+    expect(Bin.all.map(&:payload).uniq.length).to eq(2)
+    expect(Bin.all.all?(&:has_password?)).to be true
+
+    urls.each do |url|
+      visit url
+      fill_in 'passwd', with: 'team-pass'
+      click_button 'Unlock'
+      expect(find('#dec-msg').value).to eq('Protected team secret')
+    end
+    expect(Bin.count).to eq(0)
+  end
+
+  scenario 'Links count selector honors configured AppConfig.max_links' do
+    allow(AppConfig).to receive(:max_links).and_return(4)
+    visit '/'
+
+    options = all('#links-count option').map(&:value)
+    expect(options).to eq(%w[1 2 3 4])
+  end
+
+  scenario 'Single-link mode still works when AppConfig.max_links is 1' do
+    allow(AppConfig).to receive(:max_links).and_return(1)
+    visit '/'
+
+    expect(page).not_to have_selector('#links-count')
+    fill_in 'bin[payload]', with: 'Only one link allowed'
+    click_button 'Create Secret'
+
+    expect(page).to have_selector('#single-link-view', visible: true)
+    expect(find('#secret-url', visible: true).value).to include('/bins/')
+    expect(Bin.count).to eq(1)
+  end
+
+  scenario 'Multiple link statuses use German translations when locale is de' do
+    allow(AppConfig).to receive(:app_locale).and_return('de')
+    visit '/'
+
+    fill_in 'bin[payload]', with: 'Geheimnis auf Deutsch'
+    select '2', from: 'links-count'
+    click_button 'Erstelle Nachricht'
+
+    expect(page).to have_content('Teile die folgenden Links:')
+    items = all('#secret-links-list .secret-link-item', count: 2)
+    expect(items.map { |item| item.find('.secret-link-status').text }).to eq(%w[Neu Neu])
+
+    page.execute_script(<<~JS)
+      Object.defineProperty(navigator, 'clipboard', {
+        configurable: true,
+        value: {
+          writeText: () => Promise.resolve()
+        }
+      });
+    JS
+
+    items[0].find('.secret-link-copy').click
+    expect(items[0]).to have_css('.secret-link-status[data-status="copied"]', text: 'Kopiert')
+    expect(items[1]).to have_css('.secret-link-status[data-status="new"]', text: 'Neu')
+  end
+
+  scenario 'Partial failure while creating multiple links preserves already created links and shows alert' do
+    visit '/'
+    page.execute_script(<<~JS)
+      const originalFetch = window.fetch.bind(window);
+      let postCalls = 0;
+      window.fetch = (input, init) => {
+        if (init && String(init.method).toLowerCase() === 'post') {
+          postCalls += 1;
+          if (postCalls === 3) {
+            return Promise.resolve(new Response('Retry later', { status: 429 }));
+          }
+        }
+        return originalFetch(input, init);
+      };
+    JS
+
+    fill_in 'bin[payload]', with: 'Partial secret'
+    select '3', from: 'links-count'
+    click_button 'Create Secret'
+
+    expect(page).to have_selector('#multi-link-view', visible: true)
+    items = all('#secret-links-list .secret-link-item', count: 2)
+    expect(items.length).to eq(2)
+    expect(Bin.count).to eq(2)
+    expect(page).to have_content('Only 2 of 3 links could be created.')
+    expect(page).to have_content('Rate limit exceeded.')
+  end
 end

@@ -6,6 +6,7 @@ default: &common_settings
   base_url: "/"
   default_locale: "en"
   max_msg_length: 20000
+  max_links: 10
   session_secret:
   memcache_url: ""
   permitted_origins: ""

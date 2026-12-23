@@ -424,4 +424,55 @@ RSpec.describe AppConfig do
                      },
                      expected_base_url: '/new-base-url'
   end
+
+  context 'max_links configuration' do
+    it 'is included in OPTIONAL_KEYS' do
+      expect(AppConfig::OPTIONAL_KEYS).to include('max_links')
+    end
+
+    it 'defaults to DEFAULT_MAX_LINKS when missing from config' do
+      stub_config
+      AppConfig.reload!('test')
+      expect(AppConfig.max_links).to eq(AppConfig::Accessors::DEFAULT_MAX_LINKS)
+    end
+
+    it 'reads integer value from config' do
+      stub_config('max_links' => 5)
+      AppConfig.reload!('test')
+      expect(AppConfig.max_links).to eq(5)
+    end
+
+    it 'supports AHA_SECRET_MAX_LINKS ENV override' do
+      stub_config('max_links' => 5)
+      ENV['AHA_SECRET_MAX_LINKS'] = '15'
+      AppConfig.reload!('test')
+      expect(AppConfig.max_links).to eq(15)
+    end
+
+    it 'allows setting max_links to 1' do
+      stub_config('max_links' => 1)
+      AppConfig.reload!('test')
+      expect(AppConfig.max_links).to eq(1)
+    end
+
+    it 'warns and falls back to default when max_links is less than 1' do
+      stub_config('max_links' => 0)
+      AppConfig.reload!('test')
+      value = nil
+      expect do
+        value = AppConfig.max_links
+      end.to output(/\[CONFIG WARNING\] Expected max_links >= 1/).to_stderr
+      expect(value).to eq(AppConfig::Accessors::DEFAULT_MAX_LINKS)
+    end
+
+    it 'warns and falls back to default when max_links is non-numeric' do
+      stub_config('max_links' => 'many')
+      AppConfig.reload!('test')
+      value = nil
+      expect do
+        value = AppConfig.max_links
+      end.to output(/\[CONFIG WARNING\] Expected integer but got/).to_stderr
+      expect(value).to eq(AppConfig::Accessors::DEFAULT_MAX_LINKS)
+    end
+  end
 end

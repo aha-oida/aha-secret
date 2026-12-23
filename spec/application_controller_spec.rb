@@ -123,4 +123,22 @@ describe ApplicationController do
     expect(last_response.status).to eq(200)
     expect(JSON.parse(last_response.body)).to include('payload' => 'Hello World', 'has_password' => true)
   end
+
+  it 'renders the links count selector with options up to AppConfig.max_links' do
+    allow(AppConfig).to receive(:max_links).and_return(4)
+    get '/'
+    expect(last_response.status).to eq(200)
+    expect(last_response.body).to include('id="links-count"')
+    (1..4).each do |n|
+      expect(last_response.body).to include("<option value=\"#{n}\">#{n}</option>")
+    end
+    expect(last_response.body).not_to include('<option value="5">5</option>')
+  end
+
+  it 'omits the links count selector when AppConfig.max_links is 1' do
+    allow(AppConfig).to receive(:max_links).and_return(1)
+    get '/'
+    expect(last_response.status).to eq(200)
+    expect(last_response.body).not_to include('id="links-count"')
+  end
 end

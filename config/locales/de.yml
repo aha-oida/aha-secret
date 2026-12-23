@@ -19,6 +19,8 @@ de:
   copy_clipboard: Kopiere in die Zwischenablage
   create: Erstelle Nachricht
   create_another: Erstelle ein weiteres Geheimnis
+  create_links_partial_error: Es konnten nur %{created} von %{total} Links erstellt werden.
+  create_secret_error: Das Geheimnis konnte nicht erstellt werden. Bitte versuche es erneut.
   day: Tag
   days: Tagen
   decrypted_header: Deine entschlüsselte Nachricht
@@ -45,6 +47,9 @@ de:
         body: Schreibe eine Nachricht, verschlüssle sie im Browser und erzeuge einen geheimen Link.
         title: Verschlüsselt teilen
     title: So funktioniert es
+  link_status_copied: Kopiert
+  link_status_new: Neu
+  links_count_label: Links
   minutes: Minuten
   open_source: ist freie Software mit offenem Quellcode
   pastelimit_exceeded: Das Einfügen dieses Inhalts überschreitet die maximal zulässige Zeichenanzahl
@@ -53,10 +58,13 @@ de:
   random_quality: Qualität
   random_secret: Zufällig generieren
   random_settings: Anpassen
+  rate_limit_exceeded: Anfragelimit überschritten. Bitte versuche es später erneut.
   reveal_info: Klicke diesen Button, um das Geheimnis zu lüften
   reveal_label: Anzeigen
   secret_destroy: Beachte, dass dieses Geheimnis automatisch zerstört wird, nachdem es zum ersten Mal angezeigt wurde
+  secret_destroy_multiple: Beachte, dass jeder Link nur einmal angezeigt werden kann und automatisch zerstört wird, nachdem er zum ersten Mal angezeigt wurde
   share_link: Teile den folgenden Link
+  share_links: Teile die folgenden Links
   show_header: Jemand teilt eine verschlüsselte Nachricht mit Dir
   unlock_label: Entsperren
   use_capital: Großbuchstaben
