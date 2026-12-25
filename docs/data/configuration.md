@@ -13,7 +13,56 @@ If both are provided, environment variables take precedence.
 
 ## Environment Variables
 
-Environment variables are the preferred override mechanism. Use the `AHA_SECRET_*` variables.
+Environment variables are the preferred way to configure [aha-secret]. Application settings use the `AHA_SECRET_*` prefix and take precedence over `config/config.yml`.
+
+### Setting Environment Variables
+
+`aha-secret` reads environment variables directly from the process environment (it does **not** load `.env` files automatically). Depending on how you run the application, set them in one of the following ways:
+
+- **Inline for a single command:**
+
+  ```bash
+  AHA_SECRET_APP_LOCALE=de bundle exec rackup -p 9292
+  ```
+
+- **Exported in the current shell:**
+
+  ```bash
+  export RACK_ENV=production
+  export AHA_SECRET_BASE_URL=https://example.com
+  export AHA_SECRET_PERMITTED_ORIGINS=https://example.com
+  export AHA_SECRET_MEMCACHE_URL=localhost:11211
+  export AHA_SECRET_SESSION_SECRET=replace-with-a-random-secret-at-least-64-bytes-long-before-use
+  ```
+
+  Generate `AHA_SECRET_SESSION_SECRET` once with `openssl rand -hex 64` and replace the placeholder value.
+
+- **From a `.env` file in a manual shell (`source .env`):** put `export` in front of every variable (as shown above) and load the file with `source .env`. Without `export`, `source .env` only sets shell-local variables that child processes (`rake`, `rackup`, `puma`) will not inherit. (Alternatively, in bash or zsh you can load a plain `KEY=value` file with `set -a && source .env && set +a`.)
+- **Docker / Docker Compose and systemd:** pass variables directly (`docker run -e ...`, Compose `environment:`, systemd `Environment=`) or via a file (`env_file: .env` / `EnvironmentFile=`). Both `env_file` and `EnvironmentFile` expect plain `KEY=value` lines **without** `export`.
+
+{: .warning }
+> Never commit `.env` files or secrets to version control (`.env` is listed in `.gitignore`). On servers, restrict file permissions with `chmod 600 .env`.
+
+## Environments
+
+The active runtime environment is controlled by `RACK_ENV`. It accepts `development`, `test`, or `production` and selects the corresponding sections in `config/config.yml` and `config/database.yml`, along with environment-specific runtime behavior.
+
+When `RACK_ENV` is unset, `aha-secret` defaults to `development` (except in the official Docker image and `docker-compose.postgresql.yml`, which default to `RACK_ENV=production`).
+
+| Aspect | `development` | `test` | `production` |
+|--------|---------------|--------|--------------|
+| Purpose | Local development and debugging | Running the RSpec and Capybara/Cuprite test suite | Live deployments serving users |
+| How it is selected | Default when `RACK_ENV` is unset, or `RACK_ENV=development` | Set automatically by `spec/spec_helper.rb`, or `RACK_ENV=test` for Rake tasks | `RACK_ENV=production` (default in Docker image) |
+| Default database (`config/database.yml`) | `db/database/development.sqlite3` | `db/database/test.sqlite3` | `db/database/production.sqlite3` (or PostgreSQL via `DATABASE_URL` / `DATABASE_*`) |
+| SQL query logging | Logged to stdout when `RACK_ENV=development` is set | Disabled | Disabled |
+| Debugging and assets | Loads `debug` gem; Sprockets debug mode enabled; detailed Sinatra error pages | `debug` gem not loaded; Sprockets debug mode disabled | `debug` gem not loaded; Sprockets debug mode disabled; production error handling |
+| Startup migration check | Enabled (exits if migrations are pending) | Skipped on boot (`spec_helper.rb` runs migrations before loading models) | Enabled (exits if migrations are pending) |
+| Background cleanup (`Rufus::Scheduler`) | Enabled unless `SKIP_SCHEDULER=true` | Disabled automatically (`SKIP_SCHEDULER=true`) | Enabled unless `SKIP_SCHEDULER=true` |
+| Rate limiting (`Rack::Attack`) | Active when `AHA_SECRET_MEMCACHE_URL` is set; `localhost` (`127.0.0.1`, `::1`) is safelisted | Disabled by default in `spec_helper.rb`; `localhost` is **not** safelisted so rate-limit tests can trigger throttling | Active when `AHA_SECRET_MEMCACHE_URL` is set (recommended); `localhost` is safelisted (forward real client IPs via reverse proxy) |
+
+- **`development`**: Intended for local work on `localhost` (HTTP works for the browser WebCrypto API on `localhost`). Set `RACK_ENV=development` (or start via `bundle exec rake serve`) to enable SQL query logging to stdout. See [Development Environment]({{ 'data/development/environment' | relative_url }}) for local commands.
+- **`production`**: Intended for live deployments. Set `RACK_ENV=production` explicitly for manual installs, serve over HTTPS with a strong random `AHA_SECRET_SESSION_SECRET` and `AHA_SECRET_PERMITTED_ORIGINS`, and configure Memcached plus reverse-proxy client IP headers for rate limiting. In `config/database.yml`, the `DATABASE_ADAPTER` / `DATABASE_*` variables apply only to the `production` section (`DATABASE_URL` works in all environments). Footer version display is off by default (`display_version: false`), and manual production installs can omit dev/test gems with `bundle config set --local without 'development test'`.
+- **`test`**: Intended for automated tests (`bundle exec rspec` / `bundle exec rake`). `spec/spec_helper.rb` forces `RACK_ENV=test` and `SKIP_SCHEDULER=true`, runs migrations automatically, and truncates the test database between examples via `DatabaseCleaner` — never point `DATABASE_URL` at real data when running tests. For Rake database tasks against the test database, pass `RACK_ENV=test` explicitly (for example `RACK_ENV=test bundle exec rake db:migrate`).
 
 ## Configuration Tiers
 
@@ -63,7 +112,7 @@ The following environment variables can be set to configure the application:
 
 ## Complete Environment Variables Reference
 
-The following environment variables can be used to configure **aha-secret**. Most can be set in your shell, `.env` file, or via your deployment platform.
+The following environment variables can be used to configure **aha-secret**. See [Setting Environment Variables](#setting-environment-variables) for how to pass them in a shell, `.env` file, Docker Compose, or systemd.
 
 | Variable | Description | Default | Config.yml Key | Notes |
 |----------|-------------|---------|----------------|-------|
@@ -78,7 +127,7 @@ The following environment variables can be used to configure **aha-secret**. Mos
 | `AHA_SECRET_DISPLAY_VERSION` | Display version in footer | `false` | `display_version` | [OPTIONAL] Set to `true` to show version |
 | `AHA_SECRET_PERMITTED_ORIGINS` | CORS/CSRF allowed origins | *(none)* | `permitted_origins` | [REQUIRED FOR PRODUCTION] See [Permitted Origins documentation](#permitted-origins) |
 | `AHA_SECRET_APP_LOCALE` | Force app locale | *(none)* | *(none)* | [OPTIONAL] Overrides default_locale when set |
-| `RACK_ENV` | Rack environment | `development` | *(none)* | [RECOMMENDED] Use `production` for deployment, `test` for tests |
+| `RACK_ENV` | Rack environment (`development`, `test`, `production`) | `development` | *(none)* | [RECOMMENDED] Use `production` for deployment, `test` for tests. See [Environments](#environments) |
 | `DATABASE_URL` | Complete database connection URL | SQLite database for the environment | `config/database.yml` | [OPTIONAL] Takes precedence over `config/database.yml`; recommended for PostgreSQL. See [Database]({{ 'data/installation/database' | relative_url }}) |
 | `DATABASE_ADAPTER` | Production database adapter | `sqlite3` | `config/database.yml` | [OPTIONAL] Use `postgresql` with the optional PostgreSQL bundle |
 | `DATABASE_NAME` | Production database name | `db/database/production.sqlite3` | `config/database.yml` | [OPTIONAL] PostgreSQL database name when not using `DATABASE_URL` |
