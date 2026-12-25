@@ -36,6 +36,14 @@ AHA_SECRET_MAX_MSG_LENGTH=20000
 Generate a session secret with `openssl rand -hex 64` and replace the
 placeholder value.
 
+{: .note }
+> Docker Compose reads `.env` via `env_file`, which expects plain `KEY=value`
+> lines **without** `export` (unlike sourcing `.env` in a
+> [manual installation]({{ 'data/installation/manually' | relative_url }})).
+> See [Setting Environment Variables]({{ '/configuration/#setting-environment-variables' | relative_url }})
+> and [Environments]({{ '/configuration/#environments' | relative_url }}) for
+> details on `RACK_ENV` (`development`, `test`, `production`).
+
 Finally start the containers:
 
 ```bash

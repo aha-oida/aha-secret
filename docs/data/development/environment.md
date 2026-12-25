@@ -65,17 +65,24 @@ SHOW_BROWSER=1 bundle exec rake
 
 ## Environment Variables for Development and Testing
 
-The application uses environment variables for configuration. For a full list of environment variables and advanced configuration, see the [Configuration documentation](/configuration/).
-
+The application uses environment variables for configuration. For a full list of environment variables, how to set them, and details on how the `development`, `test`, and `production` environments differ, see [Setting Environment Variables]({{ '/configuration/#setting-environment-variables' | relative_url }}) and [Environments]({{ '/configuration/#environments' | relative_url }}).
 
 ### Example `.env` for development
 
+`aha-secret` does not load `.env` files automatically. When using a `.env` file in a local shell, prefix each variable with `export`:
+
 ```bash
-RACK_ENV=development
-SKIP_SCHEDULER=true
+export RACK_ENV=development
+export SKIP_SCHEDULER=true
 ```
 
-- For tests, `SKIP_SCHEDULER=true` is set automatically to avoid running background jobs.
+Load the file in your shell before running development commands (such as `bundle exec rake db:migrate` or `bundle exec rake serve`):
+
+```bash
+source .env
+```
+
+- For tests, `RACK_ENV=test` and `SKIP_SCHEDULER=true` are set automatically by `spec/spec_helper.rb` to avoid running background jobs.
 - For CI, `CI=true` and other test-specific variables are set automatically.
 
 
