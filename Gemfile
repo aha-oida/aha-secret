@@ -16,7 +16,7 @@ gem 'sprockets-helpers'
 github 'sinatra/sinatra' do
   gem 'sinatra-contrib'
 end
-gem 'sqlite3', '~> 2.10'
+gem 'sqlite3', '~> 2.11'
 
 group :postgresql, optional: true do
   gem 'pg'
